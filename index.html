@@ -1,0 +1,1515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PresenceAI — Donna</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          'space': ['Space Grotesk', 'sans-serif'],
+          'inter': ['Inter', 'sans-serif'],
+        }
+      }
+    }
+  }
+</script>
+<style>
+  :root {
+    --color-charcoal: #3A3A3E;
+    --color-charcoal-glow: rgba(58, 58, 62, 0.5);
+    --color-silver: #CFD0D3;
+    --color-silver-glow: rgba(207, 208, 211, 0.4);
+    --color-lavender: #B7AEE0;
+    --color-lavender-glow: rgba(183, 174, 224, 0.45);
+    --color-rosegold: #C98D7E;
+    --color-rosegold-glow: rgba(201, 141, 126, 0.45);
+
+    --selected-color: var(--color-charcoal);
+    --selected-glow: var(--color-charcoal-glow);
+
+    --ring-color: #00E5FF;
+    --ring-glow: rgba(0, 229, 255, 0.35);
+    --bg: #0A0A0A;
+    --surface: #111113;
+    --border: rgba(255,255,255,0.07);
+    --ink: #F0EDE8;
+    --ink-dim: rgba(240,237,232,0.55);
+    --ink-faint: rgba(240,237,232,0.3);
+    --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ─── SCREEN SYSTEM ─── */
+  #app { width: 100%; height: 100%; position: relative; }
+
+  .screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 48px 32px;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.7s var(--ease), transform 0.7s var(--ease);
+    transform: translateY(16px);
+  }
+  .screen.active {
+    opacity: 1; pointer-events: auto;
+    transform: translateY(0);
+    position: relative;
+  }
+  .screen.exit {
+    opacity: 0; pointer-events: none;
+    transform: translateY(-16px);
+    position: absolute;
+  }
+
+  /* ─── TYPOGRAPHY ─── */
+  .label-xs {
+    font-size: 10px; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--ink-faint);
+    font-weight: 600; font-family: 'Space Grotesk', sans-serif;
+  }
+  .label-sm {
+    font-size: 11px; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--ink-faint);
+    font-weight: 600; font-family: 'Space Grotesk', sans-serif;
+  }
+
+  /* ─── DISC SYSTEM ─── */
+  .disc-container {
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .disc {
+    position: relative; z-index: 3;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: transform 0.4s var(--ease), box-shadow 0.6s var(--ease);
+    background: radial-gradient(circle at 32% 28%,
+      color-mix(in srgb, var(--selected-color) 70%, #fff 30%) 0%,
+      var(--selected-color) 40%,
+      color-mix(in srgb, var(--selected-color) 60%, #000 40%) 100%
+    );
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,0.08),
+      0 8px 40px -8px rgba(0,0,0,0.9),
+      0 2px 8px rgba(0,0,0,0.6),
+      inset 0 1px 0 rgba(255,255,255,0.12),
+      inset 0 -1px 0 rgba(0,0,0,0.4);
+  }
+  .disc::before {
+    content: '';
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 30% 22%, rgba(255,255,255,0.18) 0%, transparent 55%);
+    z-index: 1;
+  }
+  .disc:active { transform: scale(0.96); }
+
+  /* Disc hover in idle */
+  .disc:hover {
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,0.12),
+      0 8px 48px -8px rgba(0,0,0,0.9),
+      0 0 24px var(--selected-glow),
+      inset 0 1px 0 rgba(255,255,255,0.14),
+      inset 0 -1px 0 rgba(0,0,0,0.4);
+  }
+
+  /* ─── ORBITAL RING ─── */
+  .orbital-svg {
+    position: absolute; inset: -30%;
+    width: 160%; height: 160%;
+    z-index: 2; pointer-events: none;
+  }
+
+  .ring-track {
+    fill: none;
+    stroke: rgba(0,229,255,0.08);
+    transition: stroke 0.6s;
+  }
+  .ring-arc {
+    fill: none;
+    stroke: var(--ring-color);
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 5px var(--ring-color)) drop-shadow(0 0 12px var(--ring-glow));
+    transition: stroke-dashoffset 0.1s linear, opacity 0.5s;
+  }
+  .ring-dot {
+    fill: var(--ring-color);
+    filter: drop-shadow(0 0 6px var(--ring-color));
+  }
+
+  /* ─── STATE: IDLE ─── */
+  .state-idle .ring-arc {
+    animation: idle-breathe 4s ease-in-out infinite;
+    stroke-dasharray: 120 900;
+    stroke-dashoffset: 0;
+  }
+  .state-idle .orbital-svg {
+    animation: slow-spin 20s linear infinite;
+  }
+  @keyframes idle-breathe {
+    0%, 100% { opacity: 0.18; }
+    50% { opacity: 0.55; }
+  }
+  @keyframes slow-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* ─── STATE: CONNECTING ─── */
+  .state-connecting .ring-arc {
+    stroke-dasharray: 80 940;
+    opacity: 0.85;
+    animation: none;
+  }
+  .state-connecting .orbital-svg {
+    animation: fast-spin 1.2s linear infinite;
+  }
+  @keyframes fast-spin {
+    to { transform: rotate(360deg); }
+  }
+  .state-connecting .disc {
+    animation: connect-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes connect-pulse {
+    0%, 100% { box-shadow: 0 0 0 1px rgba(255,255,255,0.1), 0 8px 40px -8px rgba(0,0,0,0.9), 0 0 12px var(--selected-glow), inset 0 1px 0 rgba(255,255,255,0.12); }
+    50% { box-shadow: 0 0 0 1px rgba(255,255,255,0.14), 0 8px 48px -8px rgba(0,0,0,0.9), 0 0 32px var(--selected-glow), 0 0 64px var(--ring-glow), inset 0 1px 0 rgba(255,255,255,0.16); }
+  }
+
+  /* ─── STATE: LISTENING ─── */
+  .state-listening .orbital-svg { animation: none; }
+  .state-listening .ring-arc {
+    stroke-dasharray: 800 220;
+    opacity: 0.7;
+    animation: listen-pulse 2s ease-in-out infinite;
+  }
+  @keyframes listen-pulse {
+    0%, 100% { stroke-dasharray: 800 220; opacity: 0.65; }
+    50% { stroke-dasharray: 900 100; opacity: 0.9; }
+  }
+  .state-listening .disc {
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,0.1),
+      0 8px 40px -8px rgba(0,0,0,0.9),
+      0 0 20px var(--ring-glow),
+      inset 0 1px 0 rgba(255,255,255,0.14),
+      inset 0 -1px 0 rgba(0,0,0,0.4);
+  }
+  /* Audio-reactive ring via JS modifying this */
+  .state-listening .ring-arc.audio-reactive {
+    animation: none !important;
+  }
+
+  /* ─── STATE: SPEAKING ─── */
+  .state-speaking .orbital-svg { animation: slow-spin 8s linear infinite; }
+  .state-speaking .ring-arc {
+    stroke-dasharray: 200 820;
+    opacity: 0.9;
+    animation: speak-surge 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes speak-surge {
+    0% { stroke-dasharray: 160 860; opacity: 0.75; }
+    100% { stroke-dasharray: 280 740; opacity: 1; }
+  }
+  .state-speaking .disc {
+    animation: speak-glow 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes speak-glow {
+    0% { box-shadow: 0 0 0 1px rgba(255,255,255,0.1), 0 8px 40px -8px rgba(0,0,0,0.9), 0 0 24px var(--selected-glow), inset 0 1px 0 rgba(255,255,255,0.14); }
+    100% { box-shadow: 0 0 0 1px rgba(255,255,255,0.16), 0 8px 60px -4px rgba(0,0,0,0.8), 0 0 48px var(--selected-glow), 0 0 80px rgba(0,229,255,0.15), inset 0 1px 0 rgba(255,255,255,0.18); }
+  }
+  /* Ambient holographic ripples */
+  .speak-ripple {
+    position: absolute; inset: -8px;
+    border-radius: 50%;
+    border: 1px solid var(--selected-color);
+    opacity: 0;
+    animation: ripple-out 1.6s ease-out infinite;
+    pointer-events: none; z-index: 1;
+  }
+  .speak-ripple:nth-child(2) { animation-delay: 0.5s; }
+  .speak-ripple:nth-child(3) { animation-delay: 1s; }
+  @keyframes ripple-out {
+    0% { transform: scale(1); opacity: 0.35; }
+    100% { transform: scale(1.5); opacity: 0; }
+  }
+
+  /* ─── STATE: STRESS ─── */
+  .state-stress .orbital-svg { animation: none; }
+  .state-stress .ring-arc { animation: none; opacity: 0 !important; }
+  .state-stress .disc { animation: none; }
+  .state-stress .disc,
+  .state-stress .ring-track,
+  .state-stress .status-area,
+  .state-stress .controls-bottom {
+    filter: brightness(0.3);
+    transition: filter 0.4s var(--ease);
+  }
+  .state-stress::after {
+    content: '';
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.5);
+    pointer-events: none;
+    animation: stress-fade 0.4s var(--ease) forwards;
+    z-index: 100;
+  }
+  .stress-pulse {
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.06) 0%, transparent 70%);
+    animation: stress-crisp 0.5s var(--ease) forwards;
+    z-index: 10; pointer-events: none;
+  }
+  @keyframes stress-crisp {
+    0% { transform: scale(0.8); opacity: 0; }
+    40% { transform: scale(1.15); opacity: 1; }
+    100% { transform: scale(1.4); opacity: 0; }
+  }
+  @keyframes stress-fade {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+
+  /* ─── BUTTONS ─── */
+  .btn-primary {
+    background: linear-gradient(135deg, rgba(255,255,255,0.12), rgba(255,255,255,0.06));
+    border: 1px solid rgba(255,255,255,0.14);
+    color: var(--ink);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px; font-weight: 500;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    padding: 14px 36px; border-radius: 100px;
+    cursor: pointer; backdrop-filter: blur(12px);
+    transition: all 0.35s var(--ease);
+  }
+  .btn-primary:hover {
+    background: linear-gradient(135deg, rgba(255,255,255,0.18), rgba(255,255,255,0.09));
+    border-color: rgba(255,255,255,0.22);
+    transform: translateY(-1px);
+  }
+  .btn-primary:active { transform: scale(0.97); }
+
+  .btn-ghost {
+    background: transparent; border: 1px solid var(--border);
+    color: var(--ink-dim); font-family: 'Inter', sans-serif;
+    font-size: 12.5px; padding: 12px 28px; border-radius: 100px;
+    cursor: pointer; transition: all 0.3s var(--ease);
+  }
+  .btn-ghost:hover { border-color: rgba(255,255,255,0.16); color: var(--ink); }
+
+  .btn-accent {
+    background: linear-gradient(135deg, var(--selected-color), color-mix(in srgb, var(--selected-color) 70%, #000 30%));
+    border: none; color: #fff;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px; font-weight: 600;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 16px 40px; border-radius: 100px;
+    cursor: pointer; width: 100%;
+    box-shadow: 0 8px 32px -8px var(--selected-glow);
+    transition: all 0.4s var(--ease);
+  }
+  .btn-accent:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 40px -6px var(--selected-glow);
+  }
+  .btn-accent:active { transform: scale(0.97); }
+
+  /* ─── COLOR SWATCHES ─── */
+  .swatch {
+    width: 36px; height: 36px; border-radius: 50%;
+    cursor: pointer; position: relative;
+    transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease);
+    border: 2px solid transparent;
+  }
+  .swatch:hover { transform: scale(1.1); }
+  .swatch.selected {
+    border-color: rgba(255,255,255,0.5);
+    box-shadow: 0 0 0 3px rgba(255,255,255,0.08);
+    transform: scale(1.1);
+  }
+  .swatch::after {
+    content: ''; position: absolute; inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.25) 0%, transparent 60%);
+  }
+
+  /* ─── FORM FACTOR TOGGLES ─── */
+  .form-toggle {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--ink-faint);
+    font-size: 10px; letter-spacing: 0.14em;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 500; text-transform: uppercase;
+    padding: 7px 14px; border-radius: 100px;
+    cursor: pointer; transition: all 0.3s var(--ease);
+  }
+  .form-toggle.active {
+    border-color: rgba(255,255,255,0.2);
+    color: var(--ink);
+    background: rgba(255,255,255,0.05);
+  }
+  .form-toggle:hover { border-color: rgba(255,255,255,0.16); color: var(--ink-dim); }
+
+  /* ─── STATUS PILL ─── */
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: 100px;
+    font-size: 10.5px; letter-spacing: 0.08em;
+    font-family: 'Space Grotesk', sans-serif; font-weight: 500;
+    border: 1px solid;
+    transition: all 0.5s var(--ease);
+  }
+  .status-pill.idle { color: rgba(240,237,232,0.4); border-color: rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); }
+  .status-pill.connecting { color: #00E5FF; border-color: rgba(0,229,255,0.3); background: rgba(0,229,255,0.06); animation: pill-blink 1s ease-in-out infinite; }
+  .status-pill.listening { color: #7BD88F; border-color: rgba(123,216,143,0.3); background: rgba(123,216,143,0.06); }
+  .status-pill.speaking { color: var(--selected-color); border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); }
+  .status-pill.stress { color: rgba(240,237,232,0.25); border-color: rgba(255,255,255,0.06); background: transparent; }
+  @keyframes pill-blink { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+  .status-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    transition: background 0.5s;
+  }
+  .status-pill.idle .status-dot { background: rgba(255,255,255,0.3); }
+  .status-pill.connecting .status-dot { background: #00E5FF; animation: dot-pulse 1s ease-in-out infinite; }
+  .status-pill.listening .status-dot { background: #7BD88F; }
+  .status-pill.speaking .status-dot { background: var(--selected-color); animation: dot-pulse 0.8s ease-in-out infinite alternate; }
+  @keyframes dot-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.5); } }
+
+  /* ─── LINK ANIMATION (PAIRING SCREEN) ─── */
+  .link-path {
+    stroke: rgba(0,229,255,0.15);
+    fill: none;
+  }
+  .link-dot {
+    fill: #00E5FF;
+    filter: drop-shadow(0 0 4px #00E5FF);
+    animation: travel-path 1.6s ease-in-out infinite;
+  }
+  @keyframes travel-path {
+    0% { offset-distance: 0%; opacity: 0; }
+    10% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; }
+  }
+  .link-complete .link-path { stroke: url(#linkGrad); }
+  .link-complete .link-dot { display: none; }
+
+  /* ─── WAVE VISUALIZER (SPEAKING STATE) ─── */
+  #wave-canvas {
+    position: absolute; inset: -40%;
+    width: 180%; height: 180%;
+    pointer-events: none; z-index: 1;
+    opacity: 0; transition: opacity 0.6s var(--ease);
+  }
+  .state-speaking #wave-canvas { opacity: 0.6; }
+
+  /* ─── MICROPHONE ICON ─── */
+  .mic-icon {
+    position: absolute; z-index: 4;
+    opacity: 0; transition: opacity 0.5s var(--ease);
+    pointer-events: none;
+  }
+  .state-listening .mic-icon { opacity: 0.7; }
+
+  /* ─── STRESS BUTTON (HIDDEN) ─── */
+  #stress-trigger {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: var(--ink-faint); font-size: 9px; letter-spacing: 0.2em;
+    text-transform: uppercase; font-family: 'Space Grotesk', sans-serif;
+    padding: 6px 16px; border-radius: 100px; cursor: pointer;
+    transition: all 0.3s; z-index: 200; opacity: 0.4;
+  }
+  #stress-trigger:hover { opacity: 1; color: var(--ink-dim); border-color: rgba(255,255,255,0.2); }
+
+  /* ─── PAIRING SCREEN SPECIFICS ─── */
+  .pair-node {
+    width: 64px; height: 64px; border-radius: 18px;
+    background: #111113; border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* ─── SCROLLABLE TRANSCRIPT ─── */
+  #transcript-area {
+    width: 100%; max-height: 120px;
+    overflow-y: auto; scrollbar-width: none;
+    padding: 12px 0;
+  }
+  #transcript-area::-webkit-scrollbar { display: none; }
+  .transcript-line {
+    font-size: 13px; line-height: 1.6;
+    color: var(--ink-dim); margin-bottom: 6px;
+    animation: fade-in-up 0.4s var(--ease) forwards;
+    opacity: 0;
+  }
+  .transcript-line.agent { color: var(--ink); }
+  @keyframes fade-in-up {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ─── CALIBRATION RING ─── */
+  #calib-ring-progress {
+    transition: stroke-dashoffset 0.15s linear;
+    filter: drop-shadow(0 0 6px var(--ring-color));
+  }
+
+  /* ─── WELCOME AURA ─── */
+  .welcome-aura {
+    position: absolute; inset: -60%; border-radius: 50%;
+    background: conic-gradient(from 0deg,
+      color-mix(in srgb, var(--selected-color) 40%, transparent),
+      transparent 45%,
+      rgba(0,229,255,0.15) 55%,
+      transparent 70%,
+      color-mix(in srgb, var(--selected-color) 25%, transparent) 90%,
+      color-mix(in srgb, var(--selected-color) 40%, transparent) 100%
+    );
+    filter: blur(40px); opacity: 0.5; mix-blend-mode: screen;
+    animation: aura-drift 12s linear infinite;
+    z-index: 0; pointer-events: none;
+  }
+  @keyframes aura-drift { to { transform: rotate(360deg); } }
+
+  /* ─── FORM FACTOR: BRACELET MODE ─── */
+  body.bracelet-mode { background: #060608; }
+  body.bracelet-mode::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: radial-gradient(ellipse 120% 40% at 50% 100%, rgba(183,174,224,0.04) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  /* ─── END SESSION BUTTON ─── */
+  #end-btn {
+    display: none;
+    position: absolute; bottom: -56px; left: 50%; transform: translateX(-50%);
+  }
+  #end-btn.visible { display: flex; }
+
+  /* ─── RESPONSIVE ─── */
+  @media (max-width: 480px) {
+    .disc-container { transform: scale(0.88); }
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ═══════════════════════════════════════════════════════
+       SCREEN 1 — WELCOME & COLOR SELECTION
+  ═══════════════════════════════════════════════════════ -->
+  <section class="screen active" id="screen-welcome">
+    <div class="flex flex-col items-center gap-10 w-full max-w-sm">
+
+      <!-- Logo -->
+      <div class="text-center">
+        <p class="label-xs mb-3" style="letter-spacing:0.28em;">Presence AI</p>
+        <h1 class="font-space font-light text-3xl tracking-tight" style="color:var(--ink);">Meet Donna.</h1>
+        <p class="mt-3 text-sm font-inter" style="color:var(--ink-faint); line-height:1.65;">
+          An ambient intelligence that anticipates<br>before you ask.
+        </p>
+      </div>
+
+      <!-- Disc Preview with Aura -->
+      <div class="disc-container" style="width:160px;height:160px;">
+        <div class="welcome-aura" id="welcome-aura"></div>
+        <div class="disc" id="welcome-disc" style="width:120px;height:120px;"></div>
+        <svg class="orbital-svg" viewBox="0 0 200 200" id="welcome-orbital">
+          <circle class="ring-track" cx="100" cy="100" r="72" stroke-width="1.5"/>
+          <circle class="ring-arc" cx="100" cy="100" r="72" stroke-width="1.5"
+            stroke-dasharray="120 900" transform="rotate(-90 100 100)"/>
+        </svg>
+      </div>
+
+      <!-- Color Selection -->
+      <div class="flex flex-col items-center gap-4 w-full">
+        <p class="label-xs" style="letter-spacing:0.2em;">Choose your tone</p>
+        <div class="flex gap-5 items-center justify-center">
+          <div class="flex flex-col items-center gap-2">
+            <div class="swatch selected" id="sw-charcoal"
+              style="background:radial-gradient(circle at 35% 30%, #5a5a5e, #3A3A3E 50%, #1a1a1c);"
+              onclick="selectColor('charcoal')" title="Charcoal"></div>
+            <span class="label-xs" style="font-size:9px;letter-spacing:0.1em;">Charcoal</span>
+          </div>
+          <div class="flex flex-col items-center gap-2">
+            <div class="swatch" id="sw-silver"
+              style="background:radial-gradient(circle at 35% 30%, #eaeaec, #CFD0D3 50%, #a8aaad);"
+              onclick="selectColor('silver')" title="Silver"></div>
+            <span class="label-xs" style="font-size:9px;letter-spacing:0.1em;">Silver</span>
+          </div>
+          <div class="flex flex-col items-center gap-2">
+            <div class="swatch" id="sw-lavender"
+              style="background:radial-gradient(circle at 35% 30%, #d4cff0, #B7AEE0 50%, #8f85c0);"
+              onclick="selectColor('lavender')" title="Lavender"></div>
+            <span class="label-xs" style="font-size:9px;letter-spacing:0.1em;">Lavender</span>
+          </div>
+          <div class="flex flex-col items-center gap-2">
+            <div class="swatch" id="sw-rosegold"
+              style="background:radial-gradient(circle at 35% 30%, #e0b4a5, #C98D7E 50%, #a06558);"
+              onclick="selectColor('rosegold')" title="Rose Gold"></div>
+            <span class="label-xs" style="font-size:9px;letter-spacing:0.1em;">Rose Gold</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CTA -->
+      <div class="flex flex-col items-center gap-3 w-full">
+        <button class="btn-accent" onclick="goTo('pairing')">Begin</button>
+        <p class="label-xs mt-1" style="font-size:9px;line-height:1.6;text-align:center;max-width:220px;">
+          By continuing you allow microphone access<br>for voice interaction
+        </p>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════════════════════
+       SCREEN 2 — PAIRING / DEVICE LINK
+  ═══════════════════════════════════════════════════════ -->
+  <section class="screen" id="screen-pairing">
+    <div class="flex flex-col items-center gap-10 w-full max-w-sm">
+
+      <!-- Pairing Visual -->
+      <div class="flex items-center justify-center gap-6" id="pairing-visual">
+        <!-- Pendant Node -->
+        <div class="pair-node" id="pair-pendant">
+          <svg width="28" height="28" viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="13" fill="#1a1a1c" stroke="var(--selected-color)" stroke-opacity="0.6" stroke-width="1.5"/>
+            <circle cx="20" cy="20" r="7" fill="#1a1a1c" stroke="var(--selected-color)" stroke-opacity="0.3" stroke-width="1"/>
+          </svg>
+        </div>
+
+        <!-- Animated link line -->
+        <svg width="80" height="20" viewBox="0 0 80 20" id="pair-link">
+          <defs>
+            <linearGradient id="linkGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="var(--selected-color)" stop-opacity="0.4"/>
+              <stop offset="100%" stop-color="#00E5FF" stop-opacity="0.4"/>
+            </linearGradient>
+          </defs>
+          <line class="link-path" x1="4" y1="10" x2="76" y2="10" stroke-width="1.5"/>
+          <circle class="link-dot" cx="4" cy="10" r="4"
+            style="offset-path:path('M 4 10 L 76 10'); animation:travel-path 1.6s ease-in-out infinite;"/>
+        </svg>
+
+        <!-- Phone Node -->
+        <div class="pair-node">
+          <svg width="24" height="28" viewBox="0 0 40 48">
+            <rect x="8" y="2" width="24" height="44" rx="5" fill="none" stroke="rgba(240,237,232,0.55)" stroke-width="1.6"/>
+            <circle cx="20" cy="40" r="2" fill="rgba(240,237,232,0.4)"/>
+            <rect x="14" y="6" width="12" height="2" rx="1" fill="rgba(240,237,232,0.25)"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Text -->
+      <div class="text-center">
+        <h2 class="font-space font-light text-xl tracking-tight" id="pairing-title">Connecting to your Presence.</h2>
+        <p class="mt-3 text-sm font-inter" id="pairing-sub" style="color:var(--ink-faint);line-height:1.65;max-width:260px;margin:12px auto 0;">
+          Bluetooth bridges the gap — everything stays local to your device.
+        </p>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex flex-col gap-3 w-full" id="pair-actions">
+        <button class="btn-accent" onclick="simulatePairing()">Allow Bluetooth</button>
+        <button class="btn-ghost" onclick="denyBluetooth()">Not now</button>
+      </div>
+
+      <!-- Continue (hidden until paired) -->
+      <button class="btn-primary hidden" id="pair-continue" onclick="goTo('calibration')">Continue →</button>
+
+    </div>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════════════════════
+       SCREEN 3 — CALIBRATION
+  ═══════════════════════════════════════════════════════ -->
+  <section class="screen" id="screen-calibration">
+    <div class="flex flex-col items-center gap-8 w-full max-w-sm">
+
+      <!-- Disc with calibration ring -->
+      <div class="disc-container" style="width:180px;height:180px;">
+        <div class="welcome-aura"></div>
+        <div class="disc" style="width:130px;height:130px;"></div>
+        <svg class="orbital-svg" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="72" fill="none" stroke="rgba(0,229,255,0.1)" stroke-width="2.5"/>
+          <circle id="calib-ring-progress" cx="100" cy="100" r="72"
+            fill="none" stroke="#00E5FF" stroke-width="2.5" stroke-linecap="round"
+            stroke-dasharray="452" stroke-dashoffset="452"
+            transform="rotate(-90 100 100)"/>
+        </svg>
+      </div>
+
+      <div class="text-center">
+        <h2 class="font-space font-light text-xl tracking-tight">Mapping your Presence signature.</h2>
+        <p class="mt-2 text-sm" id="calib-countdown" style="color:var(--ink-faint);">6s remaining</p>
+      </div>
+
+      <!-- Notification mode -->
+      <div class="flex flex-col items-center gap-3 w-full">
+        <p class="label-xs">How should I reach you?</p>
+        <div class="flex gap-2 w-full">
+          <button class="form-toggle active flex-1 text-center" data-mode="Voice" onclick="setTone(this)">Voice</button>
+          <button class="form-toggle flex-1 text-center" data-mode="Haptics" onclick="setTone(this)">Haptics</button>
+          <button class="form-toggle flex-1 text-center" data-mode="Both" onclick="setTone(this)">Both</button>
+        </div>
+      </div>
+
+      <button class="btn-ghost text-xs" style="font-size:11px;padding:8px 20px;" onclick="skipCalibration()">Skip calibration</button>
+
+    </div>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════════════════════
+       SCREEN 4 — SUCCESS / CALIBRATION COMPLETE
+  ═══════════════════════════════════════════════════════ -->
+  <section class="screen" id="screen-success">
+    <div class="flex flex-col items-center gap-8 w-full max-w-sm text-center">
+
+      <!-- Check mark -->
+      <div style="width:64px;height:64px;border-radius:50%;background:rgba(123,216,143,0.08);border:1px solid rgba(123,216,143,0.3);display:flex;align-items:center;justify-content:center;">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+          <path d="M5 13l4 4L19 7" stroke="#7BD88F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div>
+        <h2 class="font-space font-light text-2xl tracking-tight">You're all set.</h2>
+        <p class="mt-3 text-sm" style="color:var(--ink-faint);line-height:1.65;max-width:240px;margin:12px auto 0;">
+          Donna is calibrated to you. Tap her to begin a conversation.
+        </p>
+      </div>
+
+      <button class="btn-accent" onclick="goTo('home')">Enter Presence</button>
+
+    </div>
+  </section>
+
+
+  <!-- ═══════════════════════════════════════════════════════
+       SCREEN 5 — HOME / MAIN INTERFACE
+  ═══════════════════════════════════════════════════════ -->
+  <section class="screen" id="screen-home">
+
+    <!-- Top bar -->
+    <div class="flex items-center justify-between w-full max-w-sm mb-auto" style="padding-top:8px;">
+      <p class="font-space font-light text-sm tracking-wide" style="color:var(--ink-dim);">Presence AI</p>
+      <div class="status-pill idle" id="status-pill">
+        <span class="status-dot"></span>
+        <span id="status-text">Standby</span>
+      </div>
+    </div>
+
+    <!-- Central Interface -->
+    <div class="flex flex-col items-center justify-center flex-1 w-full max-w-sm" id="main-interface" style="padding:20px 0;">
+
+      <!-- Disc + Orbital Ring -->
+      <div class="disc-container" style="width:220px;height:220px;position:relative;">
+
+        <!-- Speaking ripples (injected by JS) -->
+        <div id="ripple-host" style="position:absolute;inset:22%;border-radius:50%;z-index:1;pointer-events:none;"></div>
+
+        <!-- Wave canvas for audio visualisation -->
+        <canvas id="wave-canvas" width="400" height="400"></canvas>
+
+        <!-- Main disc -->
+        <div class="disc" id="main-disc" style="width:160px;height:160px;" onclick="handleDiscClick()" title="Tap to speak with Donna">
+          <!-- Mic icon (visible in listening state) -->
+          <div class="mic-icon" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <rect x="9" y="2" width="6" height="12" rx="3" stroke="rgba(240,237,232,0.6)" stroke-width="1.5"/>
+              <path d="M5 10a7 7 0 0014 0" stroke="rgba(240,237,232,0.6)" stroke-width="1.5" stroke-linecap="round"/>
+              <line x1="12" y1="17" x2="12" y2="21" stroke="rgba(240,237,232,0.6)" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+
+          <!-- Stop icon (visible when active) -->
+          <div id="stop-icon" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity 0.4s;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <rect x="6" y="6" width="12" height="12" rx="2" fill="rgba(240,237,232,0.5)"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Orbital ring -->
+        <svg class="orbital-svg" viewBox="0 0 200 200" id="main-orbital">
+          <circle class="ring-track" cx="100" cy="100" r="72" stroke-width="1.5"/>
+          <circle class="ring-arc" id="main-ring-arc" cx="100" cy="100" r="72"
+            stroke-width="1.5" stroke-dasharray="120 900"
+            transform="rotate(-90 100 100)"/>
+        </svg>
+
+      </div>
+
+      <!-- Tap hint -->
+      <p class="label-xs mt-6" id="tap-hint" style="letter-spacing:0.16em;transition:opacity 0.5s;">
+        tap to begin
+      </p>
+
+      <!-- Transcript -->
+      <div id="transcript-area" class="w-full max-w-xs mt-4" style="min-height:80px;">
+        <!-- Lines injected by JS -->
+      </div>
+
+    </div>
+
+    <!-- Bottom controls -->
+    <div class="flex flex-col items-center gap-4 w-full max-w-sm mt-auto controls-bottom" style="padding-bottom:8px;">
+
+      <!-- Form factor toggles -->
+      <div class="flex gap-2">
+        <button class="form-toggle active" id="toggle-pendant" onclick="setFormFactor('pendant')">Pendant</button>
+        <button class="form-toggle" id="toggle-bracelet" onclick="setFormFactor('bracelet')">Bracelet</button>
+      </div>
+
+      <!-- Colour swatches (mini) -->
+      <div class="flex items-center gap-4">
+        <div class="swatch selected" id="home-sw-charcoal"
+          style="width:20px;height:20px;background:radial-gradient(circle at 35% 30%,#5a5a5e,#3A3A3E 50%,#1a1a1c);"
+          onclick="selectColor('charcoal')"></div>
+        <div class="swatch" id="home-sw-silver"
+          style="width:20px;height:20px;background:radial-gradient(circle at 35% 30%,#eaeaec,#CFD0D3 50%,#a8aaad);"
+          onclick="selectColor('silver')"></div>
+        <div class="swatch" id="home-sw-lavender"
+          style="width:20px;height:20px;background:radial-gradient(circle at 35% 30%,#d4cff0,#B7AEE0 50%,#8f85c0);"
+          onclick="selectColor('lavender')"></div>
+        <div class="swatch" id="home-sw-rosegold"
+          style="width:20px;height:20px;background:radial-gradient(circle at 35% 30%,#e0b4a5,#C98D7E 50%,#a06558);"
+          onclick="selectColor('rosegold')"></div>
+      </div>
+
+      <!-- Settings link -->
+      <button class="btn-ghost" style="font-size:11px;padding:8px 22px;letter-spacing:0.1em;" onclick="openManage()">
+        Manage connection
+      </button>
+
+    </div>
+
+  </section>
+
+
+  <!-- ═══════════════════════════════════════════════════════
+       MANAGE SHEET (BOTTOM DRAWER)
+  ═══════════════════════════════════════════════════════ -->
+  <div id="manage-overlay" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,0.6);backdrop-filter:blur(8px);display:none;align-items:flex-end;opacity:0;transition:opacity 0.45s var(--ease);">
+    <div id="manage-sheet" style="width:100%;background:#111113;border:1px solid var(--border);border-radius:26px 26px 0 0;padding:16px 28px 48px;transform:translateY(100%);transition:transform 0.5s var(--ease);">
+      <div style="width:36px;height:4px;border-radius:3px;background:rgba(255,255,255,0.15);margin:0 auto 22px;"></div>
+      <p class="font-space font-medium text-base" id="sheet-title">Connected to iPhone</p>
+      <p class="text-xs mt-1 mb-6" style="color:var(--ink-faint);" id="sheet-sub">Linked · Secure Bluetooth LE</p>
+      <button class="w-full py-3 rounded-full mb-3 text-sm font-inter transition-all" id="sheet-action"
+        style="background:rgba(224,137,122,0.08);border:1px solid rgba(224,137,122,0.3);color:#E08978;letter-spacing:0.04em;"
+        onclick="unlinkDevice()">Unlink device</button>
+      <button class="btn-ghost w-full" onclick="closeManage()">Close</button>
+    </div>
+  </div>
+
+</div><!-- #app -->
+
+
+<!-- ─── STRESS TRIGGER (HIDDEN DEV TOOL) ─── -->
+<button id="stress-trigger" onclick="triggerStress()">[ Trigger Friction State ]</button>
+
+
+<!-- ═══════════════════════════════════════════════════════════════
+     JAVASCRIPT — STATE ENGINE + ELEVENLABS INTEGRATION
+═══════════════════════════════════════════════════════════════ -->
+<script>
+/* ─────────────────────────────────────────────────────────────
+   1. COLOR SYSTEM
+───────────────────────────────────────────────────────────── */
+const COLORS = {
+  charcoal: { main:'#3A3A3E', glow:'rgba(58,58,62,0.5)' },
+  silver:   { main:'#CFD0D3', glow:'rgba(207,208,211,0.4)' },
+  lavender: { main:'#B7AEE0', glow:'rgba(183,174,224,0.45)' },
+  rosegold: { main:'#C98D7E', glow:'rgba(201,141,126,0.45)' },
+};
+let currentColor = 'charcoal';
+
+function selectColor(name) {
+  currentColor = name;
+  const c = COLORS[name];
+  document.documentElement.style.setProperty('--selected-color', c.main);
+  document.documentElement.style.setProperty('--selected-glow', c.glow);
+
+  // Update all swatch selected states
+  ['charcoal','silver','lavender','rosegold'].forEach(k => {
+    document.querySelectorAll(`[id$="-${k}"], [id^="sw-${k}"], [id^="home-sw-${k}"]`)
+      .forEach(el => {
+        if (el.classList.contains('swatch')) {
+          el.classList.toggle('selected', k === name);
+        }
+      });
+    const w = document.getElementById(`sw-${k}`);
+    const h = document.getElementById(`home-sw-${k}`);
+    if (w) w.classList.toggle('selected', k === name);
+    if (h) h.classList.toggle('selected', k === name);
+  });
+
+  // Refresh disc gradient
+  document.querySelectorAll('.disc').forEach(updateDiscGradient);
+  document.querySelectorAll('.btn-accent').forEach(b => {
+    b.style.background = `linear-gradient(135deg, ${c.main}, color-mix(in srgb, ${c.main} 70%, #000 30%))`;
+    b.style.boxShadow = `0 8px 32px -8px ${c.glow}`;
+  });
+}
+
+function updateDiscGradient(disc) {
+  const c = COLORS[currentColor].main;
+  disc.style.background = `radial-gradient(circle at 32% 28%,
+    color-mix(in srgb, ${c} 70%, #fff 30%) 0%,
+    ${c} 40%,
+    color-mix(in srgb, ${c} 60%, #000 40%) 100%
+  )`;
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   2. SCREEN NAVIGATION
+───────────────────────────────────────────────────────────── */
+let currentScreen = 'welcome';
+
+function goTo(name) {
+  const prev = document.getElementById(`screen-${currentScreen}`);
+  const next = document.getElementById(`screen-${name}`);
+  if (!next) return;
+
+  prev.classList.remove('active');
+  prev.classList.add('exit');
+  setTimeout(() => { prev.classList.remove('exit'); }, 700);
+
+  next.classList.add('active');
+  currentScreen = name;
+
+  if (name === 'calibration') startCalibration();
+  if (name === 'home') {
+    setTimeout(() => {
+      document.getElementById('stat-grid') && document.getElementById('stat-grid').classList.add('show');
+    }, 300);
+  }
+  if (name === 'pairing') resetPairing();
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   3. PAIRING SCREEN
+───────────────────────────────────────────────────────────── */
+function resetPairing() {
+  document.getElementById('pairing-title').textContent = 'Connecting to your Presence.';
+  document.getElementById('pairing-sub').textContent = 'Bluetooth bridges the gap — everything stays local to your device.';
+  const pairLink = document.getElementById('pair-link');
+  pairLink.classList.remove('link-complete');
+  document.getElementById('pair-actions').classList.remove('hidden');
+  document.getElementById('pair-continue').classList.add('hidden');
+}
+
+function simulatePairing() {
+  document.getElementById('pair-actions').classList.add('hidden');
+  document.getElementById('pairing-title').textContent = 'Searching for your Presence…';
+  document.getElementById('pairing-sub').textContent = 'Keep the pendant nearby.';
+
+  setTimeout(() => {
+    document.getElementById('pairing-title').textContent = 'Found it.';
+    document.getElementById('pairing-sub').textContent = 'Confirming a secure connection.';
+  }, 1400);
+
+  setTimeout(() => {
+    document.getElementById('pairing-title').textContent = 'Linked.';
+    document.getElementById('pairing-sub').textContent = "You won't need to touch either device again.";
+    document.getElementById('pair-link').classList.add('link-complete');
+    document.getElementById('pair-continue').classList.remove('hidden');
+  }, 3000);
+}
+
+function denyBluetooth() {
+  document.getElementById('pairing-title').textContent = 'Bluetooth is off.';
+  document.getElementById('pairing-sub').textContent = 'Turn it on in Settings — I\'ll wait right here.';
+  document.getElementById('pair-actions').innerHTML = `
+    <button class="btn-accent" onclick="simulatePairing()">Try again</button>`;
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   4. CALIBRATION SCREEN
+───────────────────────────────────────────────────────────── */
+let calibTimer = null;
+let selectedTone = 'Voice';
+
+function startCalibration() {
+  const ring = document.getElementById('calib-ring-progress');
+  const countdown = document.getElementById('calib-countdown');
+  const circumference = 452;
+  const total = 6000;
+  const start = Date.now();
+
+  ring.setAttribute('stroke-dashoffset', circumference);
+  countdown.textContent = '6s remaining';
+
+  clearInterval(calibTimer);
+  calibTimer = setInterval(() => {
+    const elapsed = Date.now() - start;
+    const progress = Math.min(elapsed / total, 1);
+    ring.setAttribute('stroke-dashoffset', circumference * (1 - progress));
+    const rem = Math.ceil((total - elapsed) / 1000);
+    countdown.textContent = (rem > 0 ? rem : 0) + 's remaining';
+    if (progress >= 1) {
+      clearInterval(calibTimer);
+      goTo('success');
+    }
+  }, 80);
+}
+
+function skipCalibration() {
+  clearInterval(calibTimer);
+  const ring = document.getElementById('calib-ring-progress');
+  ring.setAttribute('stroke-dashoffset', 0);
+  document.getElementById('calib-countdown').textContent = 'Complete';
+  setTimeout(() => goTo('success'), 400);
+}
+
+function setTone(btn) {
+  document.querySelectorAll('.form-toggle[data-mode]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedTone = btn.getAttribute('data-mode');
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   5. FORM FACTOR TOGGLE
+───────────────────────────────────────────────────────────── */
+function setFormFactor(mode) {
+  document.getElementById('toggle-pendant').classList.toggle('active', mode === 'pendant');
+  document.getElementById('toggle-bracelet').classList.toggle('active', mode === 'bracelet');
+  document.body.classList.toggle('bracelet-mode', mode === 'bracelet');
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   6. MANAGE SHEET
+───────────────────────────────────────────────────────────── */
+function openManage() {
+  const ov = document.getElementById('manage-overlay');
+  const sh = document.getElementById('manage-sheet');
+  ov.style.display = 'flex';
+  requestAnimationFrame(() => {
+    ov.style.opacity = '1';
+    sh.style.transform = 'translateY(0)';
+  });
+}
+function closeManage() {
+  const ov = document.getElementById('manage-overlay');
+  const sh = document.getElementById('manage-sheet');
+  ov.style.opacity = '0';
+  sh.style.transform = 'translateY(100%)';
+  setTimeout(() => { ov.style.display = 'none'; }, 500);
+}
+function unlinkDevice() {
+  document.getElementById('sheet-title').textContent = 'Not connected';
+  document.getElementById('sheet-sub').textContent = 'Your Presence is idle until re-paired.';
+  const btn = document.getElementById('sheet-action');
+  btn.textContent = 'Re-pair device';
+  btn.onclick = relinkDevice;
+  setUIState('idle');
+}
+function relinkDevice() {
+  document.getElementById('sheet-title').textContent = 'Pairing…';
+  setTimeout(() => {
+    document.getElementById('sheet-title').textContent = 'Connected to iPhone';
+    document.getElementById('sheet-sub').textContent = 'Linked · Secure Bluetooth LE';
+    document.getElementById('sheet-action').textContent = 'Unlink device';
+    document.getElementById('sheet-action').onclick = unlinkDevice;
+  }, 1400);
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   7. STATE MACHINE
+   States: idle | connecting | listening | speaking | stress
+───────────────────────────────────────────────────────────── */
+let uiState = 'idle';
+let stressTimeout = null;
+
+const STATE_LABELS = {
+  idle: 'Standby',
+  connecting: 'Connecting',
+  listening: 'Listening',
+  speaking: 'Speaking',
+  stress: 'Shielded',
+};
+const STATE_PILL_CLASS = {
+  idle: 'idle',
+  connecting: 'connecting',
+  listening: 'listening',
+  speaking: 'speaking',
+  stress: 'stress',
+};
+
+function setUIState(state) {
+  const prev = uiState;
+  uiState = state;
+
+  const iface = document.getElementById('main-interface');
+  const pill = document.getElementById('status-pill');
+  const pillText = document.getElementById('status-text');
+  const tapHint = document.getElementById('tap-hint');
+  const stopIcon = document.getElementById('stop-icon');
+
+  // Remove old state classes
+  ['idle','connecting','listening','speaking','stress'].forEach(s => {
+    iface.classList.remove(`state-${s}`);
+    document.getElementById('screen-home').classList.remove(`state-${s}`);
+  });
+
+  // Apply new state
+  iface.classList.add(`state-${state}`);
+  document.getElementById('screen-home').classList.add(`state-${state}`);
+
+  // Update pill
+  pill.className = `status-pill ${STATE_PILL_CLASS[state]}`;
+  pillText.textContent = STATE_LABELS[state];
+
+  // Tap hint & stop icon
+  tapHint.style.opacity = (state === 'idle') ? '1' : '0';
+  stopIcon.style.opacity = (state === 'listening' || state === 'speaking') ? '1' : '0';
+
+  // Ripples on speaking
+  const rippleHost = document.getElementById('ripple-host');
+  rippleHost.innerHTML = '';
+  if (state === 'speaking') {
+    for (let i = 0; i < 3; i++) {
+      const r = document.createElement('div');
+      r.className = 'speak-ripple';
+      r.style.setProperty('--selected-color', COLORS[currentColor].main);
+      if (i > 0) r.style.animationDelay = (i * 0.5) + 's';
+      rippleHost.appendChild(r);
+    }
+  }
+
+  // Wave canvas
+  if (state === 'speaking') {
+    startWaveAnimation();
+  } else {
+    stopWaveAnimation();
+  }
+
+  // Audio visualiser
+  if (state === 'listening') {
+    startAudioCapture();
+  } else {
+    stopAudioCapture();
+  }
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   8. STRESS / FRICTION STATE
+───────────────────────────────────────────────────────────── */
+function triggerStress() {
+  setUIState('stress');
+
+  // One crisp visual pulse on the disc
+  const pulse = document.createElement('div');
+  pulse.className = 'stress-pulse';
+  document.getElementById('main-disc').appendChild(pulse);
+  setTimeout(() => pulse.remove(), 700);
+
+  // Auto-recover after 4s
+  clearTimeout(stressTimeout);
+  stressTimeout = setTimeout(() => {
+    setUIState('idle');
+  }, 4000);
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   9. WAVE CANVAS — AMBIENT SPEAKING VISUALISER
+───────────────────────────────────────────────────────────── */
+let waveRAF = null;
+let wavePhase = 0;
+
+function startWaveAnimation() {
+  const canvas = document.getElementById('wave-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const cx = W / 2, cy = H / 2;
+  const baseR = W * 0.28;
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    wavePhase += 0.03;
+
+    const numLines = 3;
+    for (let l = 0; l < numLines; l++) {
+      const phase = wavePhase + (l * Math.PI * 2 / numLines);
+      const amp = 10 + Math.sin(wavePhase * 0.7 + l) * 6;
+      const r = baseR + l * 14;
+
+      ctx.beginPath();
+      for (let a = 0; a <= Math.PI * 2; a += 0.02) {
+        const wave = amp * Math.sin(a * 5 + phase);
+        const px = cx + (r + wave) * Math.cos(a);
+        const py = cy + (r + wave) * Math.sin(a);
+        a === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      const c = COLORS[currentColor].main;
+      ctx.strokeStyle = `${c}${Math.round((0.25 - l * 0.06) * 255).toString(16).padStart(2,'0')}`;
+      ctx.lineWidth = 1.2 - l * 0.3;
+      ctx.stroke();
+    }
+    waveRAF = requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+function stopWaveAnimation() {
+  if (waveRAF) { cancelAnimationFrame(waveRAF); waveRAF = null; }
+  const canvas = document.getElementById('wave-canvas');
+  if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   10. MICROPHONE AUDIO — LISTENING VISUALISER
+───────────────────────────────────────────────────────────── */
+let audioCtx = null, analyser = null, micStream = null, audioRAF = null;
+
+async function startAudioCapture() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    micStream = stream;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    const source = audioCtx.createMediaStreamSource(stream);
+    source.connect(analyser);
+    visualiseAudio();
+  } catch(e) {
+    console.warn('Mic access denied, skipping audio visualisation');
+  }
+}
+
+function visualiseAudio() {
+  if (!analyser) return;
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  const arc = document.getElementById('main-ring-arc');
+
+  function tick() {
+    analyser.getByteFrequencyData(data);
+    const avg = data.slice(0, 32).reduce((a,b) => a+b, 0) / 32;
+    const norm = avg / 128;
+    const dashLen = 200 + norm * 700;
+    const gap = 1020 - dashLen;
+    arc.setAttribute('stroke-dasharray', `${dashLen} ${gap}`);
+    arc.style.opacity = 0.4 + norm * 0.5;
+    audioRAF = requestAnimationFrame(tick);
+  }
+  tick();
+}
+
+function stopAudioCapture() {
+  if (audioRAF) { cancelAnimationFrame(audioRAF); audioRAF = null; }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; analyser = null; }
+  const arc = document.getElementById('main-ring-arc');
+  if (arc) {
+    arc.setAttribute('stroke-dasharray', '120 900');
+    arc.style.opacity = '';
+  }
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   11. TRANSCRIPT DISPLAY
+───────────────────────────────────────────────────────────── */
+function addTranscript(text, isAgent) {
+  const area = document.getElementById('transcript-area');
+  const line = document.createElement('p');
+  line.className = `transcript-line ${isAgent ? 'agent' : ''}`;
+  line.textContent = text;
+  area.appendChild(line);
+  area.scrollTop = area.scrollHeight;
+  // Keep max 6 lines
+  while (area.children.length > 6) area.removeChild(area.firstChild);
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   12. DISC CLICK HANDLER
+───────────────────────────────────────────────────────────── */
+function handleDiscClick() {
+  if (uiState === 'idle') {
+    startElevenLabs();          // → ELEVENLABS INTEGRATION ENTRY
+  } else if (uiState === 'listening' || uiState === 'speaking' || uiState === 'connecting') {
+    stopElevenLabs();           // → ELEVENLABS STOP
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   ╔══════════════════════════════════════════════════════════╗
+   ║   ELEVENLABS CONVERSATIONAL AI SDK INTEGRATION          ║
+   ║   Agent ID: agent_4801kvakvt3sf09t1c8064v4pbcp         ║
+   ╚══════════════════════════════════════════════════════════╝
+   The SDK is loaded below via <script> tag.
+   All visual state transitions are wired to SDK callbacks.
+═══════════════════════════════════════════════════════════════ */
+
+const AGENT_ID = 'agent_4801kvakvt3sf09t1c8064v4pbcp';
+let elevenLabsConversation = null;
+
+/* ── START SESSION ── */
+async function startElevenLabs() {
+  // Trigger connecting state immediately
+  setUIState('connecting');
+  document.getElementById('tap-hint').style.opacity = '0';
+
+  try {
+    // Request microphone permission
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    // ┌──────────────────────────────────────────────────────┐
+    // │  ElevenLabs Conversation.startSession()              │
+    // │  Uses @11labs/client loaded via <script> below       │
+    // └──────────────────────────────────────────────────────┘
+    elevenLabsConversation = await window.ElevenLabsClient.Conversation.startSession({
+      agentId: AGENT_ID,
+
+      /* ── onConnect → State B: CONNECTING resolves ── */
+      onConnect: () => {
+        // State transitions to listening (waiting for user to speak)
+        setUIState('listening');
+      },
+
+      /* ── onDisconnect → State A: IDLE ── */
+      onDisconnect: () => {
+        setUIState('idle');
+        elevenLabsConversation = null;
+      },
+
+      /* ── onModeChange → LISTENING ↔ SPEAKING ── */
+      onModeChange: ({ mode }) => {
+        if (mode === 'listening') {
+          // State C: LISTENING — ring reacts to microphone audio
+          setUIState('listening');
+        } else if (mode === 'speaking') {
+          // State D: SPEAKING — disc glows, ripples, wave animates
+          setUIState('speaking');
+        }
+      },
+
+      /* ── onMessage → Transcript display ── */
+      onMessage: ({ message, source }) => {
+        const isAgent = source === 'ai';
+        addTranscript(isAgent ? message : `You: ${message}`, isAgent);
+      },
+
+      /* ── onError → Graceful degradation ── */
+      onError: (error) => {
+        console.error('ElevenLabs error:', error);
+        setUIState('idle');
+        elevenLabsConversation = null;
+        addTranscript('Connection interrupted. Tap to try again.', true);
+      },
+    });
+
+  } catch (err) {
+    console.error('Failed to start session:', err);
+    setUIState('idle');
+
+    if (err.name === 'NotAllowedError') {
+      addTranscript('Microphone access is required to speak with Donna.', true);
+    } else {
+      addTranscript('Unable to connect right now. Try again in a moment.', true);
+    }
+  }
+}
+
+/* ── STOP SESSION ── */
+async function stopElevenLabs() {
+  if (elevenLabsConversation) {
+    try {
+      await elevenLabsConversation.endSession();
+    } catch (e) {
+      console.warn('End session error:', e);
+    }
+    elevenLabsConversation = null;
+  }
+  setUIState('idle');
+}
+
+/* ── VOLUME ACCESS (optional utility) ── */
+function getInputVolume() {
+  return elevenLabsConversation ? elevenLabsConversation.getInputVolume() : 0;
+}
+function getOutputVolume() {
+  return elevenLabsConversation ? elevenLabsConversation.getOutputVolume() : 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   END ELEVENLABS BLOCK
+═══════════════════════════════════════════════════════════════ */
+
+
+/* ─────────────────────────────────────────────────────────────
+   13. INIT
+───────────────────────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', () => {
+  // Apply default color
+  selectColor('charcoal');
+
+  // Set initial idle state on home screen
+  document.getElementById('main-interface').classList.add('state-idle');
+
+  // Close sheet on overlay click
+  document.getElementById('manage-overlay').addEventListener('click', function(e) {
+    if (e.target === this) closeManage();
+  });
+});
+</script>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     ELEVENLABS @11LABS/CLIENT SDK — LOADED VIA CDN
+     Exposes: window.ElevenLabsClient.Conversation
+═══════════════════════════════════════════════════════════ -->
+<script>
+/*
+  The @11labs/client package is loaded from a CDN.
+  If the UMD build is available at a stable CDN URL, it loads automatically.
+  Otherwise, a graceful fallback is provided so the UI still works
+  and the hook points are clearly marked for manual SDK injection.
+*/
+(function() {
+  const script = document.createElement('script');
+  // Primary CDN: unpkg UMD build
+  script.src = 'https://unpkg.com/@11labs/client@latest/dist/index.umd.js';
+  script.onload = function() {
+    // Expose under a unified namespace
+    if (window['@11labs/client'] && window['@11labs/client'].Conversation) {
+      window.ElevenLabsClient = window['@11labs/client'];
+      console.log('✓ ElevenLabs client SDK loaded');
+    } else if (window.ElevenLabsConversationalAI) {
+      window.ElevenLabsClient = window.ElevenLabsConversationalAI;
+      console.log('✓ ElevenLabs client SDK loaded (alt export)');
+    } else {
+      // Try common export names from the UMD bundle
+      const candidates = ['ElevenLabs', 'ElevenLabsConvAI', 'convai', 'Conversation'];
+      for (const k of candidates) {
+        if (window[k] && (window[k].Conversation || window[k].startSession)) {
+          window.ElevenLabsClient = window[k].Conversation ? window[k] : { Conversation: window[k] };
+          console.log(`✓ ElevenLabs SDK found at window.${k}`);
+          break;
+        }
+      }
+      if (!window.ElevenLabsClient) {
+        console.warn('ElevenLabs SDK export not found in expected locations. Enabling fallback.');
+        installFallback();
+      }
+    }
+  };
+  script.onerror = function() {
+    console.warn('ElevenLabs CDN load failed. Installing fallback for UI demo.');
+    installFallback();
+  };
+  document.head.appendChild(script);
+
+  /*
+    DEMO FALLBACK — simulates the SDK for offline / no-CDN environments.
+    Remove this block and ensure the SDK loads correctly for production.
+  */
+  function installFallback() {
+    let sessionCallbacks = {};
+    let sessionActive = false;
+    let demoTimer = null;
+
+    const DEMO_REPLIES = [
+      "I'm already two steps ahead. What do you need?",
+      "Consider it handled. Give me the details.",
+      "I've got this. Walk me through it.",
+      "You've got this. I'm right here.",
+      "I noticed that. Want me to dig into the details?",
+    ];
+
+    window.ElevenLabsClient = {
+      Conversation: {
+        startSession: async function({ agentId, onConnect, onDisconnect, onModeChange, onMessage, onError }) {
+          sessionCallbacks = { onConnect, onDisconnect, onModeChange, onMessage, onError };
+          sessionActive = true;
+
+          // Simulate connect delay
+          setTimeout(() => onConnect && onConnect(), 1200);
+
+          // Simulate first Donna message
+          setTimeout(() => {
+            if (!sessionActive) return;
+            onModeChange && onModeChange({ mode: 'speaking' });
+            onMessage && onMessage({ message: "I'm Donna. I know — you don't have to say it.", source: 'ai' });
+            setTimeout(() => {
+              if (sessionActive) onModeChange && onModeChange({ mode: 'listening' });
+            }, 2800);
+          }, 2000);
+
+          // Cycle demo responses
+          function scheduleReply() {
+            if (!sessionActive) return;
+            demoTimer = setTimeout(() => {
+              if (!sessionActive) return;
+              const msg = DEMO_REPLIES[Math.floor(Math.random() * DEMO_REPLIES.length)];
+              onModeChange && onModeChange({ mode: 'speaking' });
+              onMessage && onMessage({ message: msg, source: 'ai' });
+              setTimeout(() => {
+                if (sessionActive) {
+                  onModeChange && onModeChange({ mode: 'listening' });
+                  scheduleReply();
+                }
+              }, 2500 + Math.random() * 1500);
+            }, 5000 + Math.random() * 3000);
+          }
+          setTimeout(scheduleReply, 5500);
+
+          return {
+            endSession: async function() {
+              sessionActive = false;
+              clearTimeout(demoTimer);
+              onDisconnect && onDisconnect();
+            },
+            getInputVolume: () => Math.random() * 0.5,
+            getOutputVolume: () => Math.random() * 0.8,
+          };
+        }
+      }
+    };
+    console.log('ℹ Demo mode active — ElevenLabs responses are simulated');
+  }
+})();
+</script>
+
+</body>
+</html>
